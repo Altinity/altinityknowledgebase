@@ -79,8 +79,12 @@ Cancelled merges can log error 236 (`ABORTED`). Several large merges may still r
 If a single merge still exceeds available memory, increase memory headroom or consider whether a healthy replica can complete the merge and provide the resulting part for fetching.
 
 {{% alert title="Warning" color="warning" %}}
-As a last resort, `DROP PARTITION` deletes data across replicas. Use it only after confirming that all data in the partition is disposable and that retention and backup requirements are satisfied. Partition age alone does not prove that every row has expired.
+Partition operations affect all replicas. `DETACH PARTITION` makes the data temporarily unavailable; attaching incomplete or unrelated detached parts can cause data loss or duplication. Have a verified backup, pause writes to the partition, resolve pending fetches and mutations affecting its data, and verify that the replica used for recovery has the complete partition. Check that `system.detached_parts` contains no existing parts for the target partition on any replica. Do not delete existing detached parts just to satisfy this condition.
 {{% /alert %}}
+
+If the data must be retained, consider `DETACH PARTITION` followed by `ATTACH PARTITION` instead of dropping it. Detaching cancels covered merges and removes their queue entries while preserving local active parts ([source](https://github.com/ClickHouse/ClickHouse/blob/v25.8.16.34-lts/src/Storages/StorageReplicatedMergeTree.cpp#L2722-L2792)). Reattach from one verified complete replica per shard, not independently on every replica. Reduce the size of newly selected merges before reattaching; otherwise the same memory failure may recur. This recovery approach is source-verified but has not been tested for this failure scenario. See [partition operations](https://clickhouse.com/docs/sql-reference/statements/alter/partition).
+
+Use `DROP PARTITION` only if all data in the partition is disposable. Partition age alone does not prove that every row has expired.
 
 ## Reduce merge memory for wide rows
 
